@@ -1,0 +1,59 @@
+name: update-delta
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-delta
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install openpyxl
+        run: pip install --quiet openpyxl
+
+      - name: Download the price snapshot
+        id: snap
+        env:
+          SNAPSHOT_URL: ${{ vars.SNAPSHOT_URL }}
+        run: |
+          if [ -z "$SNAPSHOT_URL" ]; then
+            echo "::notice::SNAPSHOT_URL is not set; nothing to build today"
+            exit 0
+          fi
+          curl -fsSL --max-time 180 "$SNAPSHOT_URL" -o /tmp/snapshot.xlsx
+          echo "got=1" >> "$GITHUB_OUTPUT"
+
+      - name: Rebuild delta.json against the shipped baseline
+        if: steps.snap.outputs.got == '1'
+        run: |
+          set -euo pipefail
+          cur=$(python3 -c "import json;print(json.load(open('delta.json'))['version'])")
+          python3 tools/make_delta.py data/drugs.db /tmp/snapshot.xlsx /tmp/new.json "$((cur+1))"
+          python3 tools/publish_delta.py /tmp/new.json
+
+      - name: Commit when delta.json changed
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- delta.json; then
+            echo "delta.json unchanged"
+            exit 0
+          fi
+          git config user.name "dawaa-guide-data"
+          git config user.email "musi.ai.egypt@tutamail.com"
+          git add delta.json
+          git commit -m "delta.json v$(python3 -c "import json;print(json.load(open('delta.json'))['version'])")"
+          git push
