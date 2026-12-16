@@ -34,3 +34,9 @@ The workflow bumps the version only when the content really changed, so a quiet 
 ## Publishing a new app baseline
 
 When a new APK ships with refreshed data, replace `data/drugs.db`, reset `delta.json` to `{"baseline": "<new meta.built>", "version": 1, "prices": [], "new": []}` and point the app's `UPDATE_URL` at this URL. Old deltas are skipped automatically by the baseline check.
+
+## Notes
+
+- `UPDATE_URL` in the app (1.4 build) must be exactly `https://dawaa-guide-data.github.io/dawaa-data/delta.json`.
+- GitHub pauses scheduled workflows on a repository with no activity for 60 days. If that happens, open Actions -> update-delta -> "Enable workflow"; it is a one-click fix and GitHub also emails about it.
+- The app limits a delta to 8 MB; the daily file is a few KB.
