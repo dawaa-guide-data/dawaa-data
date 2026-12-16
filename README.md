@@ -13,6 +13,7 @@ The update channel for the **دليل الأدوية** Android app. GitHub Pages
 | `tools/make_delta.py` | builds a delta: baseline db + fresh xlsx snapshot -> delta.json |
 | `tools/build_db.py` | imported by `make_delta.py` (strength/pack/ingredient parsing) |
 | `tools/publish_delta.py` | writes the new delta only when its content actually changed |
+| `tools/make_snapshot.py` | turns the public eg-drugs CSV into the xlsx shape `make_delta.py` reads |
 | `.github/workflows/update-delta.yml` | daily job (03:17 UTC) that fetches a snapshot, rebuilds and commits |
 
 ## The delta contract (app 1.3)
@@ -25,11 +26,12 @@ The update channel for the **دليل الأدوية** Android app. GitHub Pages
 
 ## Running the daily job
 
-1. Put the daily snapshot URL (an .xlsx with the same sheet `الأدوية` and columns as the shipped export) in the repository variable **`SNAPSHOT_URL`** (Settings -> Secrets and variables -> Actions -> Variables).
-2. Until `SNAPSHOT_URL` is set, the scheduled run exits without touching `delta.json`.
+1. The job downloads `data/eg_drugs.csv` from **github.com/mahmoudfalous/eg-drugs** (CC-BY-4.0), converts it with `tools/make_snapshot.py`, and diffs it against `data/drugs.db`.
+2. A different source is one repository variable away: set **`SNAPSHOT_CSV_URL`** (Settings -> Secrets and variables -> Actions -> Variables) and the job downloads that CSV instead. It must have the eg-drugs columns (`name`, `arabic`, `active`, `company`, `price`, `oldprice`, `barcode`, `barcode_valid`, `description`).
 3. Manual run: Actions -> update-delta -> Run workflow.
+4. The version is bumped only when the content really changed, so a quiet day leaves the file alone.
 
-The workflow bumps the version only when the content really changed, so a quiet day leaves the file alone.
+Checked on 2026-12-16: the current upstream CSV produces **0 price changes and 0 new products** against the shipped baseline, so the first published delta will contain only real changes.
 
 ## Publishing a new app baseline
 
@@ -40,3 +42,4 @@ When a new APK ships with refreshed data, replace `data/drugs.db`, reset `delta.
 - `UPDATE_URL` in the app (1.4 build) must be exactly `https://dawaa-guide-data.github.io/dawaa-data/delta.json`.
 - GitHub pauses scheduled workflows on a repository with no activity for 60 days. If that happens, open Actions -> update-delta -> "Enable workflow"; it is a one-click fix and GitHub also emails about it.
 - The app limits a delta to 8 MB; the daily file is a few KB.
+- Drug data upstream: github.com/mahmoudfalous/eg-drugs, data licensed CC-BY-4.0.

@@ -25,20 +25,17 @@ jobs:
       - name: Install openpyxl
         run: pip install --quiet openpyxl
 
-      - name: Download the price snapshot
-        id: snap
+      - name: Download the price snapshot and convert it
         env:
-          SNAPSHOT_URL: ${{ vars.SNAPSHOT_URL }}
+          SNAPSHOT_CSV_URL: ${{ vars.SNAPSHOT_CSV_URL }}
         run: |
-          if [ -z "$SNAPSHOT_URL" ]; then
-            echo "::notice::SNAPSHOT_URL is not set; nothing to build today"
-            exit 0
-          fi
-          curl -fsSL --max-time 180 "$SNAPSHOT_URL" -o /tmp/snapshot.xlsx
-          echo "got=1" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          url="${SNAPSHOT_CSV_URL:-https://raw.githubusercontent.com/mahmoudfalous/eg-drugs/main/data/eg_drugs.csv}"
+          echo "source: $url"
+          curl -fsSL --max-time 180 "$url" -o /tmp/eg_drugs.csv
+          python3 tools/make_snapshot.py /tmp/eg_drugs.csv /tmp/snapshot.xlsx
 
       - name: Rebuild delta.json against the shipped baseline
-        if: steps.snap.outputs.got == '1'
         run: |
           set -euo pipefail
           cur=$(python3 -c "import json;print(json.load(open('delta.json'))['version'])")
