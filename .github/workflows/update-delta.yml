@@ -35,12 +35,34 @@ jobs:
           curl -fsSL --max-time 180 "$url" -o /tmp/eg_drugs.csv
           python3 tools/make_snapshot.py /tmp/eg_drugs.csv /tmp/snapshot.xlsx
 
-      - name: Rebuild delta.json against the shipped baseline
+      - name: Rebuild the price delta against the shipped baseline
         run: |
           set -euo pipefail
           cur=$(python3 -c "import json;print(json.load(open('delta.json'))['version'])")
           python3 tools/make_delta.py data/drugs.db /tmp/snapshot.xlsx /tmp/new.json "$((cur+1))"
-          python3 tools/publish_delta.py /tmp/new.json
+
+      - name: Fetch promoted barcodes (optional, never fails the job)
+        env:
+          BARCODES_URL: ${{ vars.BARCODES_URL }}
+        run: |
+          set -uo pipefail
+          url="${BARCODES_URL:-https://dawaa-barcodes.musi-ai-egypt.workers.dev/promoted.json}"
+          echo "source: $url"
+          if python3 tools/fetch_barcodes.py "$url" data/drugs.db /tmp/barcodes.json; then
+            echo "barcodes fetched"
+          else
+            rm -f /tmp/barcodes.json
+            echo "::warning::barcode endpoint unavailable; keeping the barcodes already published"
+          fi
+
+      - name: Publish delta.json
+        run: |
+          set -euo pipefail
+          if [ -f /tmp/barcodes.json ]; then
+            python3 tools/publish_delta.py /tmp/new.json /tmp/barcodes.json
+          else
+            python3 tools/publish_delta.py /tmp/new.json
+          fi
 
       - name: Commit when delta.json changed
         run: |

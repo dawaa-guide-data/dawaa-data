@@ -14,6 +14,7 @@ The update channel for the **دليل الأدوية** Android app. GitHub Pages
 | `tools/build_db.py` | imported by `make_delta.py` (strength/pack/ingredient parsing) |
 | `tools/publish_delta.py` | writes the new delta only when its content actually changed |
 | `tools/make_snapshot.py` | turns the public eg-drugs CSV into the xlsx shape `make_delta.py` reads |
+| `tools/fetch_barcodes.py` | pulls the promoted barcode pairs and keeps only usable ones |
 | `.github/workflows/update-delta.yml` | daily job (03:17 UTC) that fetches a snapshot, rebuilds and commits |
 
 ## The delta contract (app 1.3)
@@ -21,6 +22,8 @@ The update channel for the **دليل الأدوية** Android app. GitHub Pages
 - `baseline` must equal the app's baseline string (`2026-12-15`), otherwise the whole file is skipped.
 - `version` is an integer; the app applies the file only if it is higher than the version on the phone.
 - `prices[]`: `{"id": <drugs.id>, "price": <number > 0>}`. `new[]`: a new product with a stable id >= 1,000,000.
+- `barcodes[]`: `{"id": <drugs.id>, "barcode": "<digits>", "source": "...", "date": "YYYY-MM-DD"}`. The app applies a pair only to a product that has no barcode of its own, and never overwrites a barcode already in the app.
+- `barcodes[]` is additive and cumulative: the job keeps what is already published and merges the newly promoted pairs over it (same id wins), so one file still covers a phone that was offline for weeks. If the contribution endpoint is unreachable the job publishes the price delta alone and leaves the published barcodes untouched.
 - One invalid item rolls the whole file back, so a bad file changes nothing on the phone.
 - The file is cumulative: it always diffs the newest snapshot against the original `data/drugs.db`, never against the previous delta, because a phone may have been offline for weeks.
 
@@ -29,7 +32,8 @@ The update channel for the **دليل الأدوية** Android app. GitHub Pages
 1. The job downloads `data/eg_drugs.csv` from **github.com/mahmoudfalous/eg-drugs** (CC-BY-4.0), converts it with `tools/make_snapshot.py`, and diffs it against `data/drugs.db`.
 2. A different source is one repository variable away: set **`SNAPSHOT_CSV_URL`** (Settings -> Secrets and variables -> Actions -> Variables) and the job downloads that CSV instead. It must have the eg-drugs columns (`name`, `arabic`, `active`, `company`, `price`, `oldprice`, `barcode`, `barcode_valid`, `description`).
 3. Manual run: Actions -> update-delta -> Run workflow.
-4. The version is bumped only when the content really changed, so a quiet day leaves the file alone.
+4. Barcodes come from `https://dawaa-barcodes.musi-ai-egypt.workers.dev/promoted.json` (override with the repository variable `BARCODES_URL`). That step is optional: if it fails, the price delta still publishes.
+5. The version is bumped only when the content really changed, so a quiet day leaves the file alone.
 
 Checked on 2026-12-16: the current upstream CSV produces **0 price changes and 0 new products** against the shipped baseline, so the first published delta will contain only real changes.
 
