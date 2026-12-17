@@ -41,7 +41,7 @@ jobs:
           cur=$(python3 -c "import json;print(json.load(open('delta.json'))['version'])")
           python3 tools/make_delta.py data/drugs.db /tmp/snapshot.xlsx /tmp/new.json "$((cur+1))"
 
-      - name: Fetch promoted barcodes (optional, never fails the job)
+      - name: Fetch barcode candidates (optional, never fails the job)
         env:
           BARCODES_URL: ${{ vars.BARCODES_URL }}
         run: |
@@ -49,7 +49,7 @@ jobs:
           url="${BARCODES_URL:-https://dawaa-barcodes.musi-ai-egypt.workers.dev/promoted.json}"
           echo "source: $url"
           if python3 tools/fetch_barcodes.py "$url" data/drugs.db /tmp/barcodes.json; then
-            echo "barcodes fetched"
+            echo "barcode candidates fetched"
           else
             rm -f /tmp/barcodes.json
             echo "::warning::barcode endpoint unavailable; keeping the barcodes already published"
