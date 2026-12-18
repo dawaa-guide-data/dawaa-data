@@ -42,6 +42,7 @@ jobs:
           python3 tools/make_delta.py data/drugs.db /tmp/snapshot.xlsx /tmp/new.json "$((cur+1))"
 
       - name: Fetch barcode candidates (optional, never fails the job)
+        if: vars.BARCODE_INGEST == 'on'
         env:
           BARCODES_URL: ${{ vars.BARCODES_URL }}
         run: |
@@ -56,12 +57,19 @@ jobs:
           fi
 
       - name: Publish delta.json
+        env:
+          BARCODE_INGEST: ${{ vars.BARCODE_INGEST }}
         run: |
           set -euo pipefail
-          if [ -f /tmp/barcodes.json ]; then
+          if [ "${BARCODE_INGEST:-}" = "on" ] && [ -f /tmp/barcodes.json ]; then
+            # ingestion on, candidate list read: publish exactly the current candidates
             python3 tools/publish_delta.py /tmp/new.json /tmp/barcodes.json
-          else
+          elif [ "${BARCODE_INGEST:-}" = "on" ]; then
+            # ingestion on but the endpoint was unreachable: leave the published barcodes alone
             python3 tools/publish_delta.py /tmp/new.json
+          else
+            # ingestion off (the default): nothing contributed is published
+            python3 tools/publish_delta.py /tmp/new.json --empty-barcodes
           fi
 
       - name: Commit when delta.json changed
